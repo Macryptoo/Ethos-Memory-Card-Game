@@ -1,53 +1,66 @@
-// ================= GLOBAL VARIABLES ==================
 const board = document.getElementById("gameBoard");
-const timerEl = document.getElementById("timer");
+const timerText = document.getElementById("timer");
 const roundEl = document.getElementById("round");
 const restartBtn = document.getElementById("restartBtn");
+const gameContainer = document.getElementById("gameContainer");
+const progressCircle = document.getElementById("progressCircle");
 
 const bgMusic = document.getElementById("bgMusic");
-const flipSound = new Audio("assets/music/flip.mp3");
-const matchSound = new Audio("assets/music.mp3");
+bgMusic.volume = 0.2;
+bgMusic.loop = true;
+bgMusic.preload = "auto";
+
+const flipSound = new Audio("assets/flipcard.mp3");
+const matchSound = new Audio("assets/musik.mp3");
 const winSound = new Audio("assets/music/win.mp3");
 const loseSound = new Audio("assets/music/lose.mp3");
 
-// Volume control
-flipSound.volume = 0.4;
+flipSound.volume = 1.0;
 matchSound.volume = 0.6;
 winSound.volume = 0.8;
 loseSound.volume = 0.8;
 
 const allImages = [
-  "blue.jpg", "grey.jpg", "orange.jpg", "pink.jpg",
-  "purple.jpg", "red.jpg", "yellow.jpg", "green.jpg"
+  "card1.png","card2.png","card3.png","card4.png",
+  "card5.png","card6.png","card7.png","card8.png"
 ];
 
+const scoreEl = document.getElementById("score");
+const wrongEl = document.getElementById("wrong");
+let score = 0;
+let wrong = 0;
 let flipped = [];
 let matched = 0;
 let round = 1;
 const maxRound = 3;
 let timer;
 let timeLeft = 20;
+let totalTime = 20;
 
-// ================= INIT BOARD ==================
+// ------------------- Start Screen -------------------
+const startScreen = document.getElementById("startScreen");
+const continueBtn = document.getElementById("continueBtn");
+const newGameBtn = document.getElementById("newGameBtn");
+const levelBtn = document.getElementById("levelBtn");
+const leaderboardBtn = document.getElementById("leaderboardBtn");
+
+// ------------------- Board -------------------
 function initBoard() {
   board.innerHTML = "";
   flipped = [];
   matched = 0;
 
-  // Tentukan jumlah pasangan per round
   let pairs = 4;
   if (round === 2) pairs = 6;
   if (round === 3) pairs = 8;
 
-  // Ambil gambar sesuai pairs
   let selectedImages = allImages.slice(0, pairs);
   let cardsArray = [...selectedImages, ...selectedImages];
   cardsArray.sort(() => 0.5 - Math.random());
 
-  // Grid fix (selalu 4 kolom)
-  board.style.gridTemplateColumns = `repeat(4, 100px)`;
+  let cols = Math.ceil(Math.sqrt(cardsArray.length));
+  board.style.gridTemplateColumns = `repeat(${cols}, 100px)`;
 
-  // Buat kartu
   cardsArray.forEach(img => {
     const card = document.createElement("div");
     card.classList.add("card");
@@ -60,75 +73,57 @@ function initBoard() {
   });
 }
 
-// ================= TIMER ==================
+// ------------------- Timer -------------------
 function startTimer() {
   clearInterval(timer);
 
-  // Atur waktu sesuai round
-  if (round === 1) timeLeft = 20;
-  if (round === 2) timeLeft = 30;
-  if (round === 3) timeLeft = 50;
+  if (round === 1) totalTime = 20;
+  if (round === 2) totalTime = 30;
+  if (round === 3) totalTime = 50;
 
-  timerEl.textContent = `⏱ Time left: ${timeLeft}s`;
+  timeLeft = totalTime;
+  updateCircle();
 
   timer = setInterval(() => {
     timeLeft--;
-    timerEl.textContent = `⏱ Time left: ${timeLeft}s`;
+    timerText.textContent = timeLeft;
+    updateCircle();
 
     if (timeLeft <= 0) {
       clearInterval(timer);
-
-      // tampilkan "Time Out" + tombol restart di tengah
-      board.innerHTML = `
-        <div style="
-          display: flex; 
-          flex-direction: column;
-          align-items: center; 
-          justify-content: center; 
-          width: 100%; 
-          height: 100%;
-          font-size: 24px;
-          gap: 20px;
-        ">
-          <div>⏳ Time out!</div>
-          <button id="restartBtnTemp" style="
-            padding: 10px 20px;
-            font-size: 16px;
-            background: #222;
-            color: white;
-            border: none;
-            border-radius: 8px;
-            cursor: pointer;
-          ">🔄 Restart</button>
-        </div>
-      `;
-
-      // event tombol restart (khusus versi timeout)
-      document.getElementById("restartBtnTemp").addEventListener("click", () => {
-        round = 1;
-        startNewRound();
-      });
+      gameOver();
+      loseSound.play();
     }
   }, 1000);
 }
 
-// ================= ROUND RESET ==================
-function startNewRound() {
-  roundEl.textContent = `🏆 Round: ${round}/${maxRound}`;
-  initBoard();
-  startTimer();
-  restartBtn.classList.add("hidden");
-
-  // Reset posisi tombol restart
-  restartBtn.style.position = "static";
-  restartBtn.style.transform = "none";
+function updateCircle() {
+  const radius = 54;
+  const circumference = 2 * Math.PI * radius;
+  const offset = circumference - (timeLeft / totalTime) * circumference;
+  progressCircle.style.strokeDasharray = circumference;
+  progressCircle.style.strokeDashoffset = offset;
 }
 
-// ================= GAME LOGIC ==================
+// ------------------- Start New Round -------------------
+function startNewRound() {
+  gameContainer.style.display = "block";
+  roundEl.textContent = round;
+
+  if (bgMusic.paused) {
+    bgMusic.play().catch(err => console.log("Autoplay blocked:", err));
+  }
+
+  initBoard();
+  startTimer();
+}
+
+// ------------------- Flip Card -------------------
 function flipCard(card, img) {
   if (flipped.length < 2 && !card.classList.contains("flip")) {
     card.classList.add("flip");
     flipped.push({ card, img });
+    flipSound.play();
 
     if (flipped.length === 2) {
       setTimeout(checkMatch, 700);
@@ -141,49 +136,115 @@ function checkMatch() {
 
   if (first.img === second.img) {
     matched++;
-    const neededMatches = allImages.slice(0, round === 1 ? 4 : round === 2 ? 6 : 8).length;
+    score += 10;
+    scoreEl.textContent = score;
+    matchSound.play();
 
+    const neededMatches = allImages.slice(0, round === 1 ? 4 : round === 2 ? 6 : 8).length;
     if (matched === neededMatches) {
       clearInterval(timer);
-
       if (round < maxRound) {
         round++;
         startNewRound();
       } else {
-        board.innerHTML = "<h2 style='text-align:center;'>🎉 Congratulation ! CODE : S345SD6</h2>";
+        winSound.play();
+        endGame(true); // ✅ Panggil endGame kalau menang
       }
     }
   } else {
+    wrong++;
+    score -= 5;
+    if (score < 0) score = 0;
+    wrongEl.textContent = wrong;
+    scoreEl.textContent = score;
+
     first.card.classList.remove("flip");
     second.card.classList.remove("flip");
   }
-
   flipped = [];
 }
 
-// ================= RESTART BUTTON ==================
+// ------------------- Game Over -------------------
+function gameOver() {
+  clearInterval(timer);
+  endGame(false); // ✅ Panggil endGame kalau kalah
+}
+
+function endGame(isWin) {
+  // Sembunyikan elemen game (board + panel kiri + timer)
+  gameContainer.style.display = "none";
+
+  if (isWin) {
+    document.getElementById("winScreen").style.display = "block";
+    document.getElementById("rewardCode").textContent = `CODE: S345SD6`;
+  } else {
+    document.getElementById("loseScreen").style.display = "block";
+  }
+}
+
+// Event restart
 restartBtn.addEventListener("click", () => {
+  document.getElementById("gameOverScreen").style.display = "none"; 
+  gameContainer.style.display = "block"; 
+  resetGame();
+});
+
+function resetGame() {
+  clearInterval(timer); 
   round = 1;
+  score = 0;
+  wrong = 0;
+
+  // reset tampilan UI
+  timerText.textContent = timeLeft;
+  roundEl.textContent = round;
+  scoreEl.textContent = score;
+  wrongEl.textContent = wrong;
+
+  // reset board
+  initBoard(); 
+
+  // mulai timer
+  startTimer();
+
+  // pastikan musik tetap jalan
+  if (bgMusic.paused) {
+    bgMusic.play().catch(err => console.log("Autoplay blocked:", err));
+  }
+}
+
+
+// ------------------- Tombol Menu -------------------
+continueBtn.addEventListener("click", () => hideStartScreen());
+
+newGameBtn.addEventListener("click", () => {
+  hideStartScreen();
+  round = 1;
+  score = 0;
+  wrong = 0;
+  scoreEl.textContent = score;
+  wrongEl.textContent = wrong;
   startNewRound();
 });
 
-// ================= START SCREEN ==================
-const startScreen = document.getElementById("startScreen");
-const startBtn = document.getElementById("startBtn");
+levelBtn.addEventListener("click", () => alert("📌 Menu level belum dibuat"));
+leaderboardBtn.addEventListener("click", () => alert("📊 Leaderboard coming soon!"));
 
-startBtn.addEventListener("click", () => {
-  // Animasi keluar
+// ------------------- Hide Start Screen -------------------
+function hideStartScreen() {
   startScreen.classList.add("fade-out");
-
-  // Mainkan musik bg
-  if (bgMusic.paused) {
-    bgMusic.play().catch(err => console.log("Audio play error:", err));
-  }
-
-  // Delay agar animasi selesai dulu
   setTimeout(() => {
     startScreen.style.display = "none";
-    startNewRound();
   }, 1000);
+}
+
+
+// Restart button
+document.getElementById("restartBtn").addEventListener("click", () => {
+  location.reload();
 });
 
+// Say GM button
+document.getElementById("sayGMBtn").addEventListener("click", () => {
+  window.location.href = "https://ethos.vision/"; // nanti ganti ke link kamu
+});
